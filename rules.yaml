@@ -1,4 +1,45 @@
 #### clash通用订阅规则 ####
+dns:
+  enable: true
+  listen: ":53"
+  enhanced-mode: "fake-ip"
+  fake-ip-range: "198.18.0.1/16"
+  fake-ip-range6: "fdfe:dcba:9876::1/64"
+  fake-ip-filter-mode: "rule" # blacklist模式 和 rule 模式
+  prefer-h3: false
+  respect-rules: false # false: DNS查询不遵循分流规则, 如果为true必须配置`proxy-server-nameserver`
+  use-hosts: false
+  use-system-hosts: true # 使用系统hosts文件
+  ipv6: false
+  fake-ip-filter:
+    - "GEOSITE,private,real-ip"
+    # - "RULE-SET,MyPrivate,real-ip"
+    - "MATCH,fake-ip"
+  default-nameserver: # 只能是ip形式, 用于给DNS服务器自已的域名(比如: doh.pub)做域名解析
+    - "119.29.29.29"
+    # - "2402:4e00::"
+    - "223.5.5.5"
+    # - "2400:3200::1"
+  nameserver: # 默认DNS
+    - "https://doh.pub/dns-query"
+    - "https://dns.alidns.com/dns-query"
+  proxy-server-nameserver: # 你的proxies中使用的是域名而不是ip的话, 用于解析代理节点的域名
+    - "https://doh.pub/dns-query"
+    - "https://dns.alidns.com/dns-query"
+  nameserver-policy: # 国内外分流(优先级高)
+    "geosite:cn":
+      - "https://doh.pub/dns-query"
+      - "https://dns.alidns.com/dns-query"
+    # "geosite:private":
+    #   - 192.168.1.1 # hosts 没写的，问路由器
+    "geosite:geolocation-!cn":
+      - "https://8.8.8.8/dns-query#PROXY" # 查询本身走代理: PROXY; 使用ip, 防止 `default-nameserver` 中污染
+  direct-nameserver: # DIRECT 出口的域名解析，用国内 DNS 避免绕一圈
+    - "https://doh.pub/dns-query"
+    - "https://dns.alidns.com/dns-query"
+  direct-nameserver-follow-policy: false
+  # 不需要fallback: 原因: 境外 DNS(比如8.8.8.8) 不能直连
+
 proxy-groups:
   - name: PROXY
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Proxy.png
@@ -75,7 +116,10 @@ rules:
   # 4.1 核心国内域名直连
   - GEOSITE,cn,DIRECT
 
-  # 4.2 国内 IP 兜底直连（拦截纯 IP 连接、P2P、微信音视频以及规则集漏掉的冷门国内新域名）
+  # 4.2 提前命中, 减少一次查询. (如果没有这个, 则会走到步骤5, 中间多了4.3的查询判断)
+  - GEOSITE,geolocation-!cn,PROXY
+
+  # 4.3 国内 IP 兜底直连（拦截纯 IP 连接、P2P、微信音视频以及规则集漏掉的冷门国内新域名）
   # 注意：这里不加 no-resolve，就是为了让前面漏掉的冷门域名在这里解析出 IP，确认是国内 IP 后救回来
   - GEOIP,CN,DIRECT
 
